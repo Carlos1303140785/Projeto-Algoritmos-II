@@ -60,7 +60,40 @@ class tmdb_service:
             "id_tmdb": item["id"],
             "tipo": kind,
             "titulo": title,
-            "data_lancamento": date or None,  
+            "data_lancamento": date or None,  # "" vira None (NULL no banco)
             "poster_path": item.get("poster_path"),
             "nota": item.get("vote_average") or None,  # 0 = sem votos
+        }
+
+    @staticmethod
+    def cleanText(value):
+        return (value or "").strip() or None
+
+    @staticmethod
+    def parseGenres(data):
+        return [{"id": g["id"], "nome": g["name"]} for g in data.get("genres", [])]
+
+    def getOverview(self, path, data):
+        # Caso não tenha em português, ele usa a sinopse em inglês
+        overview = self.cleanText(data.get("overview"))
+        if overview is None:
+            english = self.makeRequest(path, {"language": "en-US"})
+            overview = self.cleanText(english.get("overview"))
+        return overview
+
+    def getMovieDetails(self, tmdb_id):
+        path = f"/movie/{tmdb_id}"
+        data = self.makeRequest(path)
+        return {
+            "id_tmdb": data["id"],
+            "tipo": 1,
+            "titulo": data["title"],
+            "titulo_original": self.cleanText(data.get("original_title")),
+            "sinopse": self.getOverview(path, data),
+            "poster_path": data.get("poster_path"),
+            "nota": data.get("vote_average") or None,
+            "idioma_original": self.cleanText(data.get("original_language")),
+            "data_lancamento": self.cleanText(data.get("release_date")),
+            "duracao": data.get("runtime") or None,  # o banco rejeita 0
+            "generos": self.parseGenres(data),
         }
