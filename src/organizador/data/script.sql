@@ -73,6 +73,20 @@ CREATE TABLE IF NOT EXISTS Conter (
 CREATE INDEX IF NOT EXISTS idx_possuir_midia ON Possuir (id_midia);
 CREATE INDEX IF NOT EXISTS idx_conter_midia ON Conter (id_midia);
 
+CREATE TABLE IF NOT EXISTS Arquivo (
+    id_arquivo INTEGER PRIMARY KEY AUTOINCREMENT,
+    id_midia INTEGER NOT NULL REFERENCES Midia (id_midia) ON DELETE CASCADE,
+    caminho TEXT NOT NULL,
+    rotulo TEXT,
+    UNIQUE (id_midia, caminho)
+);
+CREATE INDEX IF NOT EXISTS idx_arquivo_midia ON Arquivo (id_midia);
+
+CREATE TABLE IF NOT EXISTS Progresso (
+    id_midia INTEGER PRIMARY KEY REFERENCES Midia (id_midia) ON DELETE CASCADE,
+    id_arquivo INTEGER REFERENCES Arquivo (id_arquivo) ON DELETE SET NULL
+);
+
 CREATE VIEW IF NOT EXISTS vw_midia AS
 SELECT m.*, f.duracao, s.n_temporadas, s.n_episodios
 FROM Midia m
