@@ -214,3 +214,9 @@ class database:
                 "DELETE FROM Midia WHERE id_midia = ?", (media_id,)
             )
         return cursor.rowcount > 0
+
+    def isCoverUsed(self, path):
+        row = self.connection.execute(
+            "SELECT 1 FROM Midia WHERE caminho_capa = ?", (str(path),)
+        ).fetchone()
+        return row is not None
