@@ -6,15 +6,18 @@ from pathlib import Path
 
 from organizador.api.tmdb_service import tmdb_error
 from organizador.data.database import normalizeText
+from organizador.managers.media_selector import media_selector
 
 FILTERS = {"todos": None, "filmes": 1, "series": 2}
+ADD_OPTION = "＋ Vincular novos arquivos…"  # última opção do seletor de reprodução
 NOT_INFORMED = "Não informado"  # idioma que a janela envia quando o campo fica vazio
 
 
 class main_presenter:
-    def __init__(self, view, db, service, covers_folder):
+    def __init__(self, view, db, service, covers_folder, selector=None):
         self.view = view
         self.db = db
+        self.selector = selector or media_selector(db)
         self.service = service  # None quando não há TMDB_TOKEN
         self.covers_folder = Path(covers_folder)
         self.kind = None
@@ -31,6 +34,7 @@ class main_presenter:
         self.view.addMediaSubmitted.connect(self.onAddSubmitted)
         self.view.deleteMediaRequested.connect(self.onDeleteRequested)
         self.view.playMediaRequested.connect(self.onPlayRequested)
+        self.view.chooseMediaRequested.connect(self.onChooseRequested)
 
     # ---------- Biblioteca (grid) ----------
     def refresh(self):
@@ -180,5 +184,56 @@ class main_presenter:
             pass
 
     def onPlayRequested(self, media):
-        self.view.show_status_message(
-            501, "Reprodução ainda não implementada: a mídia não tem arquivo de vídeo vinculado.")
+        # ▶ retoma o último arquivo reproduzido, sem perguntar nada de novo.
+        # Sem histórico (primeira vez), cai no fluxo de escolha.
+        media_id = media.get("id_midia")
+        if media_id is None:
+            return
+        last = self.selector.getLastPlayed(media_id)
+        if last:
+            self.playFile(media_id, last)
+        else:
+            self.chooseAndPlay(media)
+
+    def onChooseRequested(self, media):
+        # Botão "Episódios": sempre abre o seletor (também usado para trocar de episódio).
+        if media.get("id_midia") is not None:
+            self.chooseAndPlay(media)
+
+    def chooseAndPlay(self, media):
+        # Sem vídeo vinculado: pede os arquivos. Filme com um só arquivo toca direto;
+        # série (ou vários arquivos) abre o seletor, que também permite vincular mais.
+        media_id = media["id_midia"]
+        files = self.selector.listPlayable(media_id)
+        if not files:
+            files = self.linkNewFiles(media_id)
+        while files:
+            if len(files) == 1 and media.get("tipo") == 1:
+                chosen = files[0]
+            else:
+                labels = [f["rotulo"] for f in files] + [ADD_OPTION]
+                index = self.view.ask_choose_file(labels, self.selector.suggestIndex(media_id, files))
+                if index is None:
+                    return
+                if index == len(files):
+                    files = self.linkNewFiles(media_id)
+                    continue
+                chosen = files[index]
+            self.playFile(media_id, chosen)
+            return
+
+    def playFile(self, media_id, file):
+        if self.view.play_file(file["caminho"]):
+            self.selector.markPlayed(media_id, file["id_arquivo"])
+        else:
+            self.view.show_status_message(500, "Não foi possível abrir o arquivo no player padrão.")
+
+    def linkNewFiles(self, media_id):
+        errors = []
+        for path in self.view.ask_video_files():
+            file, reason = self.selector.linkFile(media_id, path)
+            if file is None:
+                errors.append(f"{Path(path).name}: {reason}")
+        if errors:
+            self.view.show_status_message(400, "\n".join(errors))
+        return self.selector.listPlayable(media_id)
