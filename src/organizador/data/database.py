@@ -80,3 +80,73 @@ class database:
             "SELECT 1 FROM Midia WHERE id_tmdb = ? AND tipo = ?", (tmdb_id, kind)
         ).fetchone()
         return row is not None
+
+    def getOrCreateGenreId(self, genre):
+        # Aceita {"id": 28, "nome": "Ação"} (TMDB) ou só o nome (cadastro manual).
+        # Sem "with": roda dentro da transação de insertMedia.
+        if isinstance(genre, dict):
+            self.connection.execute(
+                "INSERT OR IGNORE INTO Genero (id_genero, nome) VALUES (?, ?)",
+                (genre["id"], genre["nome"]),
+            )
+            return genre["id"]
+        row = self.connection.execute(
+            "SELECT id_genero FROM Genero WHERE normalize(nome) = ? ORDER BY id_genero DESC",
+            (normalizeText(genre),),
+        ).fetchone()
+        if row:
+            return row["id_genero"]
+        # Gêneros manuais usam ids negativos para nunca colidir com os do TMDB.
+        new_id = self.connection.execute(
+            "SELECT MIN(COALESCE(MIN(id_genero), 0), 0) - 1 FROM Genero"
+        ).fetchone()[0]
+        self.connection.execute(
+            "INSERT INTO Genero (id_genero, nome) VALUES (?, ?)", (new_id, genre.strip())
+        )
+        return new_id
+
+    # Grava a mídia numa transação e devolve o id_midia. Aceita o dict do tmdb_service
+    # ou do formulário (sem id_tmdb; generos como dicts do TMDB ou só nomes).
+    def insertMedia(self, media, directory_id=None):
+        # "with connection": commit se der certo, rollback se qualquer passo falhar.
+        with self.connection:
+            cursor = self.connection.execute(
+                "INSERT INTO Midia (id_tmdb, tipo, titulo, titulo_original, sinopse, "
+                "caminho_capa, nota, idioma_original, data_lancamento) "
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (
+                    media.get("id_tmdb"), media["tipo"], media["titulo"],
+                    media.get("titulo_original") or None, media.get("sinopse") or None,
+                    media.get("caminho_capa") or None,  # "" da interface vira NULL
+                    media.get("nota"),
+                    media.get("idioma_original") or media.get("idioma"),
+                    media.get("data_lancamento"),
+                ),
+            )
+            media_id = cursor.lastrowid
+
+            if media["tipo"] == 1:
+                self.connection.execute(
+                    "INSERT INTO Filme (id_midia, duracao) VALUES (?, ?)",
+                    (media_id, media.get("duracao")),
+                )
+            else:
+                self.connection.execute(
+                    "INSERT INTO Serie (id_midia, n_episodios, n_temporadas) "
+                    "VALUES (?, ?, ?)",
+                    (media_id, media.get("n_episodios"), media.get("n_temporadas")),
+                )
+
+            for genre in media.get("generos", []):
+                genre_id = self.getOrCreateGenreId(genre)
+                self.connection.execute(  # OR IGNORE: gênero repetido na lista
+                    "INSERT OR IGNORE INTO Possuir (id_genero, id_midia) VALUES (?, ?)",
+                    (genre_id, media_id),
+                )
+
+            if directory_id is not None:
+                self.connection.execute(
+                    "INSERT INTO Conter (id_diretorio, id_midia) VALUES (?, ?)",
+                    (directory_id, media_id),
+                )
+        return media_id
