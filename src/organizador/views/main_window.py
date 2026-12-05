@@ -5,7 +5,8 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QGridLayout,
     QFrame, QLabel, QPushButton, QLineEdit, QScrollArea,
-    QStackedWidget, QComboBox, QSpinBox, QFileDialog, QMessageBox
+    QStackedWidget, QComboBox, QSpinBox, QFileDialog, QMessageBox,
+    QSizePolicy
 )
 
 
@@ -150,12 +151,13 @@ QLineEdit.FormInput:focus, QComboBox.FormInput:focus, QSpinBox.FormInput:focus {
     border: 1px solid #808080;
 }
 
-/* Tag de gênero */
+/* Tag de gênero em balão compacto arredondado */
 QLabel.GenreTag {
     background-color: #262626;
-    color: #b3b3b3;
-    border-radius: 4px;
-    padding: 4px 10px;
+    color: #d4d4d4;
+    border: 1px solid #383838;
+    border-radius: 12px;
+    padding: 4px 12px;
     font-size: 12px;
 }
 
@@ -167,6 +169,11 @@ QToolTip {
     border-radius: 4px;
     padding: 5px 8px;
     font-size: 12px;
+}
+
+/* Textos das caixas de mensagem em preto */
+QMessageBox QLabel {
+    color: #000000;
 }
 """
 
@@ -236,6 +243,7 @@ class MediaCardWidget(QFrame):
         self.media_data = media_data
         self.setObjectName("MediaCard")
         self.setFixedSize(175, 255)
+        self.setToolTip(self.media_data.get("titulo", "Sem Título"))
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(0)
@@ -456,7 +464,7 @@ class MainWindow(QMainWindow):
         self.lbl_detail_cover.setStyleSheet("font-size: 22px; color: #b3b3b3;")
         cover_box_layout.addWidget(self.lbl_detail_cover, stretch=1)
 
-        #Barra inferior com botões de excluir, sinopse e play
+        #Barra inferior com botões de excluir e play
         action_bar = QFrame()
         action_bar.setObjectName("CardFooter")
         action_bar.setFixedHeight(64)
@@ -471,14 +479,6 @@ class MainWindow(QMainWindow):
         btn_delete.setCursor(Qt.PointingHandCursor)
         btn_delete.clicked.connect(self._on_delete_current)
 
-        #Botão de ver sinopse
-        btn_synopsis = QPushButton("•••")
-        btn_synopsis.setProperty("class", "IconBtn")
-        btn_synopsis.setStyleSheet("font-size: 20px;")
-        btn_synopsis.setToolTip("Ver sinopse")
-        btn_synopsis.setCursor(Qt.PointingHandCursor)
-        btn_synopsis.clicked.connect(self._show_synopsis_popup)
-
         #Botão de play
         btn_play = QPushButton("▶")
         btn_play.setProperty("class", "IconBtn")
@@ -489,8 +489,6 @@ class MainWindow(QMainWindow):
 
         act_layout.addWidget(btn_delete)
         act_layout.addStretch()
-        act_layout.addWidget(btn_synopsis)
-        act_layout.addSpacing(12)
         act_layout.addWidget(btn_play)
 
         cover_box_layout.addWidget(action_bar)
@@ -508,8 +506,8 @@ class MainWindow(QMainWindow):
         #Coluna direita (Informações da mídia — Título primeiro)
         right_col = QVBoxLayout()
         right_col.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
-        right_col.setSpacing(18)
-        right_col.setContentsMargins(20, 20, 20, 20)
+        right_col.setSpacing(12)
+        right_col.setContentsMargins(20, 12, 20, 12)
 
         #Título original (primeiro item)
         lbl_orig_title_hdr = QLabel("Título")
@@ -526,7 +524,7 @@ class MainWindow(QMainWindow):
         #Duração ou temporadas
         self.lbl_metric_header = QLabel("Duração")
         self.lbl_metric_header.setAlignment(Qt.AlignCenter)
-        self.lbl_metric_header.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; margin-top: 8px;")
+        self.lbl_metric_header.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; margin-top: 6px;")
         right_col.addWidget(self.lbl_metric_header)
 
         self.lbl_metric_value = QLabel("2h 30m")
@@ -541,7 +539,7 @@ class MainWindow(QMainWindow):
         #Idioma
         lbl_lang_hdr = QLabel("Idioma")
         lbl_lang_hdr.setAlignment(Qt.AlignCenter)
-        lbl_lang_hdr.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; margin-top: 8px;")
+        lbl_lang_hdr.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; margin-top: 6px;")
         right_col.addWidget(lbl_lang_hdr)
 
         self.lbl_orig_lang = QLabel("-")
@@ -549,15 +547,29 @@ class MainWindow(QMainWindow):
         self.lbl_orig_lang.setStyleSheet("font-size: 14px; color: #b3b3b3;")
         right_col.addWidget(self.lbl_orig_lang)
 
-        #Gêneros
+        #Gêneros em balões compactos centralizados
         lbl_genre_hdr = QLabel("Gêneros")
         lbl_genre_hdr.setAlignment(Qt.AlignCenter)
-        lbl_genre_hdr.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; margin-top: 8px;")
+        lbl_genre_hdr.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; margin-top: 6px;")
         right_col.addWidget(lbl_genre_hdr)
 
-        self.genres_grid = QGridLayout()
-        self.genres_grid.setSpacing(10)
-        right_col.addLayout(self.genres_grid)
+        self.genres_container = QVBoxLayout()
+        self.genres_container.setSpacing(8)
+        self.genres_container.setAlignment(Qt.AlignCenter)
+        right_col.addLayout(self.genres_container)
+
+        #Sinopse (sem rolagem, exibida por completo)
+        lbl_synopsis_hdr = QLabel("Sinopse")
+        lbl_synopsis_hdr.setAlignment(Qt.AlignCenter)
+        lbl_synopsis_hdr.setStyleSheet("font-size: 18px; font-weight: bold; color: #ffffff; margin-top: 6px;")
+        right_col.addWidget(lbl_synopsis_hdr)
+
+        self.lbl_detail_synopsis = QLabel("Nenhuma sinopse cadastrada para esta mídia.")
+        self.lbl_detail_synopsis.setAlignment(Qt.AlignTop | Qt.AlignHCenter)
+        self.lbl_detail_synopsis.setWordWrap(True)
+        self.lbl_detail_synopsis.setMaximumWidth(620)
+        self.lbl_detail_synopsis.setStyleSheet("font-size: 14px; color: #b3b3b3; padding: 0 16px;")
+        right_col.addWidget(self.lbl_detail_synopsis, alignment=Qt.AlignHCenter)
 
         right_col.addStretch()
         main_layout.addLayout(right_col, stretch=1)
@@ -696,7 +708,7 @@ class MainWindow(QMainWindow):
             if child.widget():
                 child.widget().deleteLater()
 
-        cols = 3
+        cols = 5
         for idx, item in enumerate(items):
             card = MediaCardWidget(item)
             card.detailsClicked.connect(self.open_detail_page)
@@ -711,6 +723,9 @@ class MainWindow(QMainWindow):
         self.lbl_orig_title.setText(media.get("titulo_original") or media.get("titulo") or "-")
         self.lbl_orig_lang.setText(media.get("idioma") or "-")
         self.detail_stars.set_rating(media.get("nota"))
+        self.lbl_detail_synopsis.setText(
+            media.get("sinopse") or "Nenhuma sinopse cadastrada para esta mídia."
+        )
 
         #Exibe temporadas/episódios para série ou duração para filme
         if media.get("tipo") == 2:
@@ -734,17 +749,27 @@ class MainWindow(QMainWindow):
         else:
             self.lbl_detail_cover.setText("CAPA")
 
-        #Limpa e recria as tags de gênero
-        while self.genres_grid.count():
-            child = self.genres_grid.takeAt(0)
-            if child.widget():
-                child.widget().deleteLater()
+        #Limpa e recria as tags de gênero em linhas compactas
+        while self.genres_container.count():
+            row_item = self.genres_container.takeAt(0)
+            if row_item.layout():
+                while row_item.layout().count():
+                    w_item = row_item.layout().takeAt(0)
+                    if w_item.widget():
+                        w_item.widget().deleteLater()
 
-        for i, g in enumerate(media.get("generos", [])):
-            tag = QLabel(g)
-            tag.setProperty("class", "GenreTag")
-            tag.setAlignment(Qt.AlignCenter)
-            self.genres_grid.addWidget(tag, i // 2, i % 2)
+        generos = media.get("generos", [])
+        for start in range(0, len(generos), 3):
+            row_layout = QHBoxLayout()
+            row_layout.setSpacing(8)
+            row_layout.setAlignment(Qt.AlignCenter)
+            for g in generos[start:start + 3]:
+                tag = QLabel(g)
+                tag.setProperty("class", "GenreTag")
+                tag.setSizePolicy(QSizePolicy.Fixed, QSizePolicy.Fixed)
+                tag.setAlignment(Qt.AlignCenter)
+                row_layout.addWidget(tag)
+            self.genres_container.addLayout(row_layout)
 
         self.stack.setCurrentIndex(1)
 
@@ -839,10 +864,3 @@ class MainWindow(QMainWindow):
         if self.current_media and "id_midia" in self.current_media:
             self.deleteMediaRequested.emit(self.current_media["id_midia"])
             self.stack.setCurrentIndex(0)
-
-    #Abre uma janela exibindo a sinopse da mídia
-    def _show_synopsis_popup(self):
-        if not self.current_media:
-            return
-        sinopse = self.current_media.get("sinopse") or "Nenhuma sinopse cadastrada para esta mídia."
-        QMessageBox.information(self, self.current_media.get("titulo", "Sinopse"), sinopse)
