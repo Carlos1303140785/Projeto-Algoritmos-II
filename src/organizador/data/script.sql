@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS Midia (
     titulo_original TEXT,
     sinopse TEXT,
     caminho_capa TEXT,
-    status_favorito NULL CHECK (tipo IN (1, 2, 3)),
+    status_favorito INTEGER CHECK (status_favorito IS NULL OR status_favorito IN (1, 2, 3)),
     nota REAL CHECK (nota IS NULL OR nota BETWEEN 0 AND 10),
     idioma_original TEXT,
     data_lancamento TEXT CHECK (data_lancamento IS NULL OR date(data_lancamento) IS NOT NULL),
