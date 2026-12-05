@@ -68,6 +68,10 @@ class main_presenter:
         except tmdb_error as error:
             self.view.show_status_message(503, f"Não foi possível consultar o TMDB: {error}")
             return
+        try:
+            data["caminho_capa"] = self.downloadCover(data)
+        except (tmdb_error, OSError):
+            data["caminho_capa"] = None  # tenta de novo ao salvar
         self.pending = data
         self.view.fill_add_form_from_tmdb(self.toFormData(data))
 
@@ -90,9 +94,9 @@ class main_presenter:
         note = ""
         try:
             media["caminho_capa"] = self.saveCover(payload, media)
-        except (tmdb_error, OSError):
+        except (tmdb_error, OSError) as error:
             media["caminho_capa"] = None
-            note = " (a capa não pôde ser salva)"
+            note = f" (capa não salva: {error})"
 
         try:
             self.db.insertMedia(media)
@@ -129,19 +133,31 @@ class main_presenter:
         return media
 
     def saveCover(self, payload, media):
-        # Capa escolhida pelo usuário é copiada para a pasta da biblioteca.
+        # Usa a capa baixada na busca; uma capa escolhida pelo usuário é copiada
+        # para a pasta da biblioteca e substitui a do TMDB.
         chosen = payload.get("caminho_capa")
-        if chosen:
-            self.covers_folder.mkdir(parents=True, exist_ok=True)
-            name = f"manual_{uuid.uuid4().hex[:8]}{Path(chosen).suffix.lower()}"
-            destination = self.covers_folder / name
-            shutil.copy2(chosen, destination)
-            return str(destination)
-        if media.get("poster_path") and media.get("id_tmdb"):
-            return self.service.downloadPoster(
-                media["poster_path"], str(self.covers_folder),
-                f"{media['tipo']}_{media['id_tmdb']}")
-        return None
+        downloaded = media.get("caminho_capa")
+        if chosen and not self.isOwnCover(chosen):
+            self.removeOwnCover(downloaded)
+            return self.copyCover(chosen)
+        return chosen or downloaded or self.downloadCover(media)
+
+    def downloadCover(self, media):
+        if not (media.get("poster_path") and media.get("id_tmdb")):
+            return None
+        return self.service.downloadPoster(
+            media["poster_path"], str(self.covers_folder),
+            f"{media['tipo']}_{media['id_tmdb']}")
+
+    def copyCover(self, path):
+        self.covers_folder.mkdir(parents=True, exist_ok=True)
+        name = f"manual_{uuid.uuid4().hex[:8]}{Path(path).suffix.lower()}"
+        destination = self.covers_folder / name
+        shutil.copy2(path, destination)
+        return str(destination)
+
+    def isOwnCover(self, path):
+        return Path(path).resolve().parent == self.covers_folder.resolve()
 
     # ---------- Remover e reproduzir ----------
     def onDeleteRequested(self, media_id):
@@ -153,12 +169,12 @@ class main_presenter:
         self.refresh()
 
     def removeOwnCover(self, path):
-        # Só apaga capas que estão na pasta da biblioteca, nunca arquivos do usuário.
-        if not path:
+        # Só apaga capas da pasta da biblioteca que nenhuma mídia usa mais.
+        if not path or self.db.isCoverUsed(path):
             return
         try:
-            file = Path(path).resolve()
-            if file.parent == self.covers_folder.resolve() and file.is_file():
+            file = Path(path)
+            if self.isOwnCover(file) and file.is_file():
                 file.unlink()
         except OSError:
             pass
