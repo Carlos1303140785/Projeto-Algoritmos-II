@@ -4,6 +4,7 @@ import os
 import requests
 
 BASE_URL = "https://api.themoviedb.org/3"
+IMAGE_URL = "https://image.tmdb.org/t/p/w500"
 TIMEOUT = 10  
 
 
@@ -52,7 +53,6 @@ class tmdb_service:
 
     @staticmethod
     def normalizeSearchItem(item, kind):
-        # Filme usa title/release_date; série usa name/first_air_date.
         if kind == 1:
             title, date = item.get("title"), item.get("release_date")
         else:
@@ -68,7 +68,6 @@ class tmdb_service:
 
     @staticmethod
     def cleanText(value):
-
         return (value or "").strip() or None
 
     @staticmethod
@@ -119,9 +118,37 @@ class tmdb_service:
         }
 
     def getGenres(self):
-        # Une os gêneros de filmes e séries; o dict evita ids repetidos.
+        # Une os gêneros de filmes e séries, o dicionário evita ids repetidos.
         genres = {}
         for kind in ("movie", "tv"):
             for genre in self.parseGenres(self.makeRequest(f"/genre/{kind}/list")):
                 genres[genre["id"]] = genre["nome"]
         return [{"id": key, "nome": name} for key, name in genres.items()]
+
+    def downloadPoster(self, poster_path, folder, filename):
+        # Baixa a capa e devolve o caminho local, none caso o não tenha capa
+        if not poster_path:
+            return None
+        os.makedirs(folder, exist_ok=True)
+        extension = os.path.splitext(poster_path)[1] or ".jpg"
+        destination = os.path.join(folder, filename + extension)
+        if os.path.exists(destination):
+            return destination
+
+        temp_path = destination + ".part"
+        try:
+            response = self.session.get(
+                f"{IMAGE_URL}{poster_path}", stream=True, timeout=TIMEOUT
+            )
+            if not response.ok:
+                raise tmdb_error(f"Erro HTTP {response.status_code} ao baixar a capa.")
+            with open(temp_path, "wb") as file:
+                for chunk in response.iter_content(chunk_size=8192):
+                    file.write(chunk)
+            os.replace(temp_path, destination)
+        except (requests.ConnectionError, requests.Timeout) as error:
+            raise tmdb_offline_error("Sem conexão ao baixar a capa.") from error
+        finally:
+            if os.path.exists(temp_path):
+                os.remove(temp_path)  # descarta download incompleto
+        return destination
