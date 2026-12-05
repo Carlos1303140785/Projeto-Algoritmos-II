@@ -795,6 +795,16 @@ class MainWindow(QMainWindow):
         else:
             self.input_duracao_ou_temp.setValue(data.get("duracao") or 90)
 
+        #Mostra a capa baixada do TMDB; sem capa, limpa a anterior
+        caminho = data.get("caminho_capa")
+        if caminho and os.path.exists(caminho):
+            self.selected_cover_path = caminho
+            pix = QPixmap(caminho).scaled(288, 390, Qt.KeepAspectRatioByExpanding, Qt.SmoothTransformation)
+            self.lbl_add_cover.setPixmap(pix)
+        else:
+            self.selected_cover_path = ""
+            self.lbl_add_cover.setText("CAPA")
+
     #Exibe mensagens de aviso ou erro na tela
     def show_status_message(self, status_code: int, message: str):
         if status_code == 200:
