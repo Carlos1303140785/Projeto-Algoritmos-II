@@ -1,3 +1,4 @@
+``` 
 Midia {id_midia, id_tmdb, caminho_capa, titulo, titulo_original, sinopse, nota, idioma_original, data_lancamento, status_midia, tipo}
     id_midia - chave primária 
     tipo - 1: Filme, 2: Série
@@ -21,5 +22,5 @@ Possuir {id_genero, id_midia}
 Conter {id_diretorio, id_midia, data_adicao}
     id_diretorio - chave estrangeira referenciando diretorio
     id_midia - chave estrangeira referenciando midia
-
+```
   
