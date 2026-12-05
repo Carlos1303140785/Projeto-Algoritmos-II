@@ -1,23 +1,20 @@
-"""Conexão com a API do TMDB: busca, detalhes, gêneros e capas."""
+# Trecho responsável por fazer a conexão com a API do The Movei Database
 import os
 
 import requests
 
 BASE_URL = "https://api.themoviedb.org/3"
-TIMEOUT = 10  # segundos; sem timeout o programa trava se a rede cair
+TIMEOUT = 10  
 
 
 class tmdb_error(Exception):
-    """Erro devolvido pela API (chave inválida, id inexistente...)."""
 
 
 class tmdb_offline_error(tmdb_error):
-    """Sem internet ou TMDB fora do ar."""
 
 
 class tmdb_service:
     def __init__(self, token=None, language="pt-BR"):
-        # O token vem da variável de ambiente TMDB_TOKEN, nunca do código.
         self.token = token or os.environ.get("TMDB_TOKEN")
         if not self.token:
             raise tmdb_error("Defina a variável de ambiente TMDB_TOKEN.")
@@ -26,7 +23,6 @@ class tmdb_service:
         self.session.headers.update({"Authorization": f"Bearer {self.token}"})
 
     def makeRequest(self, path, params=None):
-        # Toda chamada à API passa por aqui: timeout e erros ficam num lugar só.
         params = dict(params or {})
         params.setdefault("language", self.language)
         try:
@@ -72,7 +68,7 @@ class tmdb_service:
 
     @staticmethod
     def cleanText(value):
-        # Texto vazio vira None para entrar como NULL no banco.
+
         return (value or "").strip() or None
 
     @staticmethod
@@ -121,3 +117,11 @@ class tmdb_service:
             "n_temporadas": data.get("number_of_seasons"),
             "generos": self.parseGenres(data),
         }
+
+    def getGenres(self):
+        # Une os gêneros de filmes e séries; o dict evita ids repetidos.
+        genres = {}
+        for kind in ("movie", "tv"):
+            for genre in self.parseGenres(self.makeRequest(f"/genre/{kind}/list")):
+                genres[genre["id"]] = genre["nome"]
+        return [{"id": key, "nome": name} for key, name in genres.items()]
