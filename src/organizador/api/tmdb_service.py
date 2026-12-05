@@ -1,20 +1,23 @@
-# Trecho responsável por fazer a conexão com a API do The Movei Database
+"""Conexão com a API do TMDB: busca, detalhes, gêneros e capas."""
 import os
 
 import requests
 
 BASE_URL = "https://api.themoviedb.org/3"
-TIMEOUT = 10  
+TIMEOUT = 10  # segundos; sem timeout o programa trava se a rede cair
 
 
 class tmdb_error(Exception):
+    """Erro devolvido pela API (chave inválida, id inexistente...)."""
 
 
 class tmdb_offline_error(tmdb_error):
+    """Sem internet ou TMDB fora do ar."""
 
 
 class tmdb_service:
     def __init__(self, token=None, language="pt-BR"):
+        # O token vem da variável de ambiente TMDB_TOKEN, nunca do código.
         self.token = token or os.environ.get("TMDB_TOKEN")
         if not self.token:
             raise tmdb_error("Defina a variável de ambiente TMDB_TOKEN.")
@@ -23,6 +26,7 @@ class tmdb_service:
         self.session.headers.update({"Authorization": f"Bearer {self.token}"})
 
     def makeRequest(self, path, params=None):
+        # Toda chamada à API passa por aqui: timeout e erros ficam num lugar só.
         params = dict(params or {})
         params.setdefault("language", self.language)
         try:
@@ -52,6 +56,7 @@ class tmdb_service:
 
     @staticmethod
     def normalizeSearchItem(item, kind):
+        # Filme usa title/release_date; série usa name/first_air_date.
         if kind == 1:
             title, date = item.get("title"), item.get("release_date")
         else:
@@ -67,6 +72,7 @@ class tmdb_service:
 
     @staticmethod
     def cleanText(value):
+        # Texto vazio vira None para entrar como NULL no banco.
         return (value or "").strip() or None
 
     @staticmethod
@@ -74,7 +80,7 @@ class tmdb_service:
         return [{"id": g["id"], "nome": g["name"]} for g in data.get("genres", [])]
 
     def getOverview(self, path, data):
-        # Caso não tenha em português, ele usa a sinopse em inglês
+        # Sem sinopse em português, tenta a versão em inglês.
         overview = self.cleanText(data.get("overview"))
         if overview is None:
             english = self.makeRequest(path, {"language": "en-US"})
@@ -95,5 +101,23 @@ class tmdb_service:
             "idioma_original": self.cleanText(data.get("original_language")),
             "data_lancamento": self.cleanText(data.get("release_date")),
             "duracao": data.get("runtime") or None,  # o banco rejeita 0
+            "generos": self.parseGenres(data),
+        }
+
+    def getSeriesDetails(self, tmdb_id):
+        path = f"/tv/{tmdb_id}"
+        data = self.makeRequest(path)
+        return {
+            "id_tmdb": data["id"],
+            "tipo": 2,
+            "titulo": data["name"],
+            "titulo_original": self.cleanText(data.get("original_name")),
+            "sinopse": self.getOverview(path, data),
+            "poster_path": data.get("poster_path"),
+            "nota": data.get("vote_average") or None,
+            "idioma_original": self.cleanText(data.get("original_language")),
+            "data_lancamento": self.cleanText(data.get("first_air_date")),
+            "n_episodios": data.get("number_of_episodes"),
+            "n_temporadas": data.get("number_of_seasons"),
             "generos": self.parseGenres(data),
         }
