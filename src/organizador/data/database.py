@@ -150,3 +150,67 @@ class database:
                     (directory_id, media_id),
                 )
         return media_id
+
+    @staticmethod
+    def rowToDict(row, genres):
+        # Formato que a interface usa: "idioma" e "generos" como lista de nomes.
+        media = dict(row)
+        media["idioma"] = media["idioma_original"]
+        media["generos"] = genres
+        return media
+
+    def getGenresByMedia(self, media_id=None):
+        # {id_midia: ["Ação", "Drama"]} numa só consulta (evita uma por mídia).
+        sql = ("SELECT p.id_midia, g.nome FROM Possuir p "
+               "JOIN Genero g ON g.id_genero = p.id_genero")
+        params = ()
+        if media_id is not None:
+            sql += " WHERE p.id_midia = ?"
+            params = (media_id,)
+        result = {}
+        for row in self.connection.execute(sql + " ORDER BY g.nome COLLATE ptbr", params):
+            result.setdefault(row["id_midia"], []).append(row["nome"])
+        return result
+
+    def getMediaList(self, kind=None, search=None, descending=False):
+        # kind: 1 filmes, 2 séries, None todas. A busca olha título e título original,
+        # sem diferenciar maiúsculas nem acentos.
+        conditions, params = [], []
+        if kind in (1, 2):
+            conditions.append("tipo = ?")
+            params.append(kind)
+        text = normalizeText(search).strip() if search else ""
+        if text:
+            text = text.replace("!", "!!").replace("%", "!%").replace("_", "!_")
+            conditions.append(
+                "(normalize(titulo) LIKE ? ESCAPE '!' "
+                "OR normalize(titulo_original) LIKE ? ESCAPE '!')"
+            )
+            params += [f"%{text}%", f"%{text}%"]
+
+        sql = "SELECT * FROM vw_midia"
+        if conditions:
+            sql += " WHERE " + " AND ".join(conditions)
+        sql += " ORDER BY titulo COLLATE ptbr " + ("DESC" if descending else "ASC")
+
+        genres = self.getGenresByMedia()
+        return [
+            self.rowToDict(row, genres.get(row["id_midia"], []))
+            for row in self.connection.execute(sql, params)
+        ]
+
+    def getMediaById(self, media_id):
+        row = self.connection.execute(
+            "SELECT * FROM vw_midia WHERE id_midia = ?", (media_id,)
+        ).fetchone()
+        if row is None:
+            return None
+        return self.rowToDict(row, self.getGenresByMedia(media_id).get(media_id, []))
+
+    def deleteMedia(self, media_id):
+        # O ON DELETE CASCADE do script remove Filme/Serie, Possuir e Conter.
+        with self.connection:
+            cursor = self.connection.execute(
+                "DELETE FROM Midia WHERE id_midia = ?", (media_id,)
+            )
+        return cursor.rowcount > 0
