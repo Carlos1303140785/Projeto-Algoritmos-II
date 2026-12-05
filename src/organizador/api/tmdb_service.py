@@ -9,9 +9,11 @@ TIMEOUT = 10
 
 
 class tmdb_error(Exception):
+    """Erro devolvido pela API (chave inválida, id inexistente...)."""
 
 
 class tmdb_offline_error(tmdb_error):
+    """Sem internet ou TMDB fora do ar."""
 
 
 class tmdb_service:
