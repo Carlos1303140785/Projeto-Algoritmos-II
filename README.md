@@ -47,4 +47,5 @@ Projeto-Algoritmos-II-main/
 2. Deve-se criar um ambiente virtual python (venv), através do comando python3 -m venv .venv (ou equivalente)
 3. Deve-se ativar o ambiente virtual (varia de acordo com o SO e terminal utilizado {bash, fish, etc...}
 4. Usar o comando pip -r install requirements.txt para baixar as dependências do programa
-5. E por fim, executar o main_window.py
+5. Após isso deve-se exportar um token de acesso do TMDB e sua chave de API, através de: export TMDB_API_KEY="<insira aqui sua chave>" e export TMDB_TOKEN="<insira aqui seu token de acesso>" ou comando equivalente a depender do sistema operacional
+6. E por fim, executar o main_window.py
