@@ -220,3 +220,46 @@ class database:
             "SELECT 1 FROM Midia WHERE caminho_capa = ?", (str(path),)
         ).fetchone()
         return row is not None
+
+    # ---------- Arquivos de vídeo vinculados à mídia ----------
+    def insertFile(self, media_id, path, label=None):
+        # Repetir o mesmo caminho na mesma mídia não duplica: devolve o id existente.
+        with self.connection:
+            self.connection.execute(
+                "INSERT OR IGNORE INTO Arquivo (id_midia, caminho, rotulo) VALUES (?, ?, ?)",
+                (media_id, path, label),
+            )
+        row = self.connection.execute(
+            "SELECT id_arquivo FROM Arquivo WHERE id_midia = ? AND caminho = ?",
+            (media_id, path),
+        ).fetchone()
+        return row["id_arquivo"]
+
+    def getFilesByMedia(self, media_id):
+        rows = self.connection.execute(
+            "SELECT id_arquivo, caminho, rotulo FROM Arquivo WHERE id_midia = ? "
+            "ORDER BY id_arquivo", (media_id,)
+        )
+        return [dict(row) for row in rows]
+
+    def deleteFile(self, file_id):
+        with self.connection:
+            cursor = self.connection.execute(
+                "DELETE FROM Arquivo WHERE id_arquivo = ?", (file_id,)
+            )
+        return cursor.rowcount > 0
+
+    def setLastFile(self, media_id, file_id):
+        # Guarda qual arquivo (filme ou episódio) foi reproduzido por último.
+        with self.connection:
+            self.connection.execute(
+                "INSERT INTO Progresso (id_midia, id_arquivo) VALUES (?, ?) "
+                "ON CONFLICT(id_midia) DO UPDATE SET id_arquivo = excluded.id_arquivo",
+                (media_id, file_id),
+            )
+
+    def getLastFileId(self, media_id):
+        row = self.connection.execute(
+            "SELECT id_arquivo FROM Progresso WHERE id_midia = ?", (media_id,)
+        ).fetchone()
+        return row["id_arquivo"] if row else None
