@@ -9,6 +9,7 @@ expostos automaticamente ao adicionar um filme ao programa.
 
 O projeto segue uma arquitetura em camadas para separar a interface gráfica, as regras de negócio, a persistência de dados e a integração com serviços externos:
 
+```text
 Projeto-Algoritmos-II-main/
 ├── data/
 │   └── script.sql                 # Script SQL inicial para criação das tabelas do banco
@@ -38,6 +39,7 @@ Projeto-Algoritmos-II-main/
 ├── Requisitos_Prioridade_Complexidade.ods # Levantamento de requisitos funcionais e não funcionais
 ├── requirements.txt               # Dependências Python necessárias para execução
 └── LICENSE                        # Licença do projeto
+```
 
 **Instruções de execução**
 
