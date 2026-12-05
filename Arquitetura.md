@@ -1,3 +1,4 @@
+```
 Projeto-Algoritmos-II-main/
 ├── docs/                      # Documentação
 │   ├── diagramas/             # DER, diagrama de classes, modelo relacional
@@ -26,6 +27,7 @@ Projeto-Algoritmos-II-main/
 ├── Requisitos_Prioridade_Complexidade.ods
 ├── requirements.txt           # Dependências (PySide6, requests)
 └── README.md
+```
 
 **Camadas e responsabilidades (MVP)**
 
