@@ -13,11 +13,6 @@ from PySide6.QtWidgets import (
     QSizePolicy, QCompleter
 )
 
-#Caminho do cache local para persistir sinopse e gêneros vindos do TMDB
-EXTRA_METADATA_PATH = os.path.abspath(
-    os.path.join(os.path.dirname(__file__), "..", "data", "tmdb_extras.json")
-)
-
 
 #Estilização
 DARK_THEME_QSS = """
@@ -760,19 +755,12 @@ class MainWindow(QMainWindow):
     #Abre a tela de detalhes preenchida com a mídia escolhida
     def open_detail_page(self, media: dict):
         self.current_media = media
-        titulo_atual = media.get("titulo", "Sem Título")
-
-        #Recupera sinopse e gêneros do cache local se o backend não os retornou
-        extras = self._ler_extras_locais(titulo_atual)
-        sinopse = (media.get("sinopse") or extras.get("sinopse") or "").strip()
-        generos = media.get("generos") or extras.get("generos") or []
-
-        self.lbl_detail_title.setText(titulo_atual)
-        self.lbl_orig_title.setText(media.get("titulo_original") or titulo_atual or "-")
+        self.lbl_detail_title.setText(media.get("titulo", "Sem Título"))
+        self.lbl_orig_title.setText(media.get("titulo_original") or media.get("titulo") or "-")
         self.lbl_orig_lang.setText(media.get("idioma") or "-")
         self.detail_stars.set_rating(media.get("nota"))
         self.lbl_detail_synopsis.setText(
-            sinopse or "Nenhuma sinopse cadastrada para esta mídia."
+            media.get("sinopse") or "Nenhuma sinopse cadastrada para esta mídia."
         )
 
         #Exibe temporadas/episódios para série ou duração para filme
@@ -806,6 +794,7 @@ class MainWindow(QMainWindow):
                     if w_item.widget():
                         w_item.widget().deleteLater()
 
+        generos = media.get("generos", [])
         for start in range(0, len(generos), 3):
             row_layout = QHBoxLayout()
             row_layout.setSpacing(8)
@@ -928,19 +917,6 @@ class MainWindow(QMainWindow):
         except Exception:
             pass
 
-    #Consulta detalhes do item no TMDB no idioma especificado
-    def _consultar_detalhes_tmdb_id(self, endpoint: str, media_id: int, token: str, lang: str) -> dict:
-        detail_url = f"https://api.themoviedb.org/3/{endpoint}/{media_id}?language={lang}"
-        req = urllib.request.Request(
-            detail_url,
-            headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}
-        )
-        try:
-            with urllib.request.urlopen(req, timeout=4) as resp:
-                return json.loads(resp.read().decode("utf-8"))
-        except Exception:
-            return {}
-
     #Preenche os campos e busca detalhes completos quando uma sugestão é clicada
     def _selecionar_sugestao_tmdb(self, index: QModelIndex):
         indice = index.row()
@@ -951,21 +927,22 @@ class MainWindow(QMainWindow):
             token = os.environ.get("TMDB_TOKEN", "").strip()
 
             detalhes = item
-            sinopse = (item.get("overview") or "").strip()
             if media_id and token:
                 endpoint = "tv" if tipo == 2 else "movie"
-                dados_pt = self._consultar_detalhes_tmdb_id(endpoint, media_id, token, "pt-BR")
-                if dados_pt:
-                    detalhes = dados_pt
-                    sinopse = (dados_pt.get("overview") or sinopse).strip()
-
-                #Se não houver sinopse em pt-BR, tenta buscar em inglês (en-US)
-                if not sinopse:
-                    dados_en = self._consultar_detalhes_tmdb_id(endpoint, media_id, token, "en-US")
-                    sinopse = (dados_en.get("overview") or "").strip()
+                detail_url = f"https://api.themoviedb.org/3/{endpoint}/{media_id}?language=pt-BR"
+                req = urllib.request.Request(
+                    detail_url,
+                    headers={"Authorization": f"Bearer {token}", "Accept": "application/json"}
+                )
+                try:
+                    with urllib.request.urlopen(req, timeout=4) as resp:
+                        detalhes = json.loads(resp.read().decode("utf-8"))
+                except Exception:
+                    detalhes = item
 
             titulo = detalhes.get("title") or detalhes.get("name") or ""
             titulo_orig = detalhes.get("original_title") or detalhes.get("original_name") or titulo
+            sinopse = (detalhes.get("overview") or item.get("overview") or "").strip()
             generos = [g["name"] for g in detalhes.get("genres", []) if g.get("name")]
 
             #Baixa temporariamente a imagem da capa se existir poster_path
@@ -995,36 +972,6 @@ class MainWindow(QMainWindow):
             }
             self.fill_add_form_from_tmdb(payload_tmdb)
 
-    #Salva sinopse e gêneros no cache local para exibição na tela de detalhes
-    def _salvar_extras_locais(self, titulo: str, sinopse: str, generos: list[str]):
-        if not titulo or (not sinopse and not generos):
-            return
-        try:
-            os.makedirs(os.path.dirname(EXTRA_METADATA_PATH), exist_ok=True)
-            dados = {}
-            if os.path.exists(EXTRA_METADATA_PATH):
-                with open(EXTRA_METADATA_PATH, "r", encoding="utf-8") as f:
-                    dados = json.load(f)
-            dados[titulo.strip().lower()] = {
-                "sinopse": sinopse,
-                "generos": generos,
-            }
-            with open(EXTRA_METADATA_PATH, "w", encoding="utf-8") as f:
-                json.dump(dados, f, ensure_ascii=False, indent=2)
-        except Exception:
-            pass
-
-    #Lê sinopse e gêneros salvos no cache local pelo título da mídia
-    def _ler_extras_locais(self, titulo: str) -> dict:
-        if not titulo or not os.path.exists(EXTRA_METADATA_PATH):
-            return {}
-        try:
-            with open(EXTRA_METADATA_PATH, "r", encoding="utf-8") as f:
-                dados = json.load(f)
-            return dados.get(titulo.strip().lower(), {})
-        except Exception:
-            return {}
-
     #Valida o nome e dispara a busca no TMDB
     def _on_tmdb_search_click(self):
         titulo = self.input_nome.text().strip()
@@ -1041,9 +988,6 @@ class MainWindow(QMainWindow):
             return
 
         tipo = self.input_tipo.currentData()
-        generos_finais = self._selected_tmdb_generos or ["Geral"]
-        self._salvar_extras_locais(titulo, self._selected_tmdb_sinopse, generos_finais)
-
         payload = {
             "tipo": tipo,
             "titulo": titulo,
@@ -1055,7 +999,7 @@ class MainWindow(QMainWindow):
             "n_temporadas": self.input_duracao_ou_temp.value() if tipo == 2 else None,
             "n_episodios": self.input_episodios.value() if tipo == 2 else None,
             "sinopse": self._selected_tmdb_sinopse,
-            "generos": generos_finais,
+            "generos": self._selected_tmdb_generos or ["Geral"],
         }
         self.addMediaSubmitted.emit(payload)
         self.stack.setCurrentIndex(0)
