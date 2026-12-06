@@ -4,13 +4,13 @@ import json
 import tempfile
 import urllib.request
 import urllib.parse
-from PySide6.QtCore import Qt, Signal, QTimer, QStringListModel, QModelIndex
-from PySide6.QtGui import QPixmap
+from PySide6.QtCore import Qt, Signal, QTimer, QStringListModel, QModelIndex, QUrl
+from PySide6.QtGui import QPixmap, QDesktopServices
 from PySide6.QtWidgets import (
     QMainWindow, QWidget, QHBoxLayout, QVBoxLayout, QGridLayout,
     QFrame, QLabel, QPushButton, QLineEdit, QScrollArea,
     QStackedWidget, QComboBox, QSpinBox, QFileDialog, QMessageBox,
-    QSizePolicy, QCompleter
+    QSizePolicy, QCompleter, QInputDialog
 )
 
 
@@ -308,6 +308,7 @@ class MainWindow(QMainWindow):
     addMediaSubmitted = Signal(dict)
     deleteMediaRequested = Signal(int)
     playMediaRequested = Signal(dict)
+    chooseMediaRequested = Signal(dict)
     tmdbSearchRequested = Signal(str, int)
 
     #Configura a janela principal e carrega as telas
@@ -494,8 +495,17 @@ class MainWindow(QMainWindow):
         btn_play.setCursor(Qt.PointingHandCursor)
         btn_play.clicked.connect(lambda: self.playMediaRequested.emit(self.current_media or {}))
 
+        #Botão de escolher episódio/arquivo (trocar o que será reproduzido)
+        btn_choose = QPushButton("☰")
+        btn_choose.setProperty("class", "IconBtn")
+        btn_choose.setStyleSheet("font-size: 22px;")
+        btn_choose.setToolTip("Escolher episódio / arquivo")
+        btn_choose.setCursor(Qt.PointingHandCursor)
+        btn_choose.clicked.connect(lambda: self.chooseMediaRequested.emit(self.current_media or {}))
+
         act_layout.addWidget(btn_delete)
         act_layout.addStretch()
+        act_layout.addWidget(btn_choose)
         act_layout.addWidget(btn_play)
 
         cover_box_layout.addWidget(action_bar)
@@ -855,6 +865,25 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Sucesso (200)", message)
         else:
             QMessageBox.warning(self, f"Erro ({status_code})", message)
+
+    #Abre o explorador para escolher um ou mais vídeos (vários episódios de uma vez)
+    def ask_video_files(self) -> list[str]:
+        paths, _ = QFileDialog.getOpenFileNames(
+            self, "Selecionar vídeo(s)", "", "Vídeos (*.mp4 *.mkv *.avi *.mov *.webm *.m4v)"
+        )
+        return paths
+
+    #Lista o que reproduzir; devolve o índice escolhido ou None se cancelar
+    def ask_choose_file(self, labels: list[str], default: int = 0) -> int | None:
+        items = [f"{i}. {label}" for i, label in enumerate(labels, start=1)]
+        item, accepted = QInputDialog.getItem(
+            self, "O que reproduzir?", "Escolha:", items, default, False
+        )
+        return items.index(item) if accepted else None
+
+    #Abre o vídeo no player padrão do sistema
+    def play_file(self, path: str) -> bool:
+        return QDesktopServices.openUrl(QUrl.fromLocalFile(path))
 
     #Marca o botão clicado no Sidebar e filtra o grid
     def _on_sidebar_click(self, filter_key: str, clicked_btn: QPushButton):
